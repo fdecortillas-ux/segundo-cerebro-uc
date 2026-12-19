@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Segundo Cerebro UC — Agenda y Compromisos</title>
+  <script src="msal-browser.min.js"></script>
+  <style>
+    :root {
+      --navy: #0f2744; --navy-dark: #0a1b30; --blue: #2563eb; --ms: #0078d4;
+      --green: #10b981; --green-dark: #059669; --bg: #f1f5f9; --card: #fff;
+      --border: #e2e8f0; --text: #0f172a; --muted: #64748b;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    .header { background: linear-gradient(135deg, var(--navy-dark), var(--navy)); color: #fff; padding: 18px 24px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; }
+    .header-left { display: flex; align-items: center; gap: 14px; }
+    .logo-box { width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #0078d4, #2563eb);
+      display: flex; align-items: center; justify-content: center; font-size: 22px; }
+    .title { margin: 0; font-size: 20px; font-weight: 700; }
+    .badge-active { display: inline-block; margin-top: 4px; padding: 2px 10px; background: rgba(16,185,129,.2);
+      color: #6ee7b7; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .badge-off { background: rgba(244,63,94,.2); color: #fda4af; }
+    .subtitle { margin: 4px 0 0; font-size: 12px; color: #cbd5e1; }
+    .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .clock-pill { background: rgba(255,255,255,.1); padding: 7px 14px; border-radius: 999px; font-size: 12px; color: #e2e8f0; }
+    .btn { border: none; border-radius: 8px; padding: 9px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px; }
+    .btn:disabled { opacity: .6; cursor: default; }
+    .btn-green { background: var(--green); color: #fff; } .btn-green:hover { background: var(--green-dark); }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-ms { background: var(--ms); color: #fff; }
+    .btn-dark { background: #1e293b; color: #e2e8f0; }
+    .btn-guide { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.22); }
+    .btn-light { background: #e2e8f0; color: var(--text); }
+
+    .container { max-width: 1400px; margin: 20px auto; padding: 0 20px 40px; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; margin-bottom: 18px; }
+    .kpi-card { background: var(--card); border: 1.5px solid var(--border); border-radius: 16px; padding: 16px 18px;
+      display: flex; justify-content: space-between; align-items: center; cursor: pointer;
+      transition: transform .12s, box-shadow .12s, border-color .12s; box-shadow: 0 1px 3px rgba(0,0,0,.03); }
+    .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(15,39,68,.08); }
+    .kpi-card.active-kpi { border-color: var(--navy); box-shadow: 0 4px 12px rgba(15,39,68,.12); }
+    .kpi-info { display: flex; flex-direction: column; gap: 4px; }
+    .kpi-label { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+    .kpi-value { font-size: 30px; font-weight: 800; line-height: 1.1; color: var(--navy); }
+    .kpi-sub { font-size: 11.5px; color: var(--muted); }
+    .kpi-icon { width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+      font-size: 20px; flex-shrink: 0; background: #f1f5f9; }
+    .kpi-agenda .kpi-value, .kpi-agenda .kpi-label { color: var(--ms); } .kpi-agenda .kpi-icon { background: #e0f2fe; }
+    .kpi-mine .kpi-value { color: #ea580c; } .kpi-mine .kpi-icon { background: #fef9c3; }
+    .kpi-del .kpi-label, .kpi-del .kpi-value { color: #4f46e5; } .kpi-del .kpi-icon { background: #eef2ff; color: #4f46e5; }
+    .kpi-blocked .kpi-label, .kpi-blocked .kpi-value, .kpi-blocked .kpi-sub { color: #e11d48; } .kpi-blocked .kpi-icon { background: #ffe4e6; }
+    .kpi-done .kpi-label, .kpi-done .kpi-value { color: #059669; } .kpi-done .kpi-icon { background: #dcfce7; }
+    @media (max-width: 1200px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 650px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    .toolbar { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 18px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+    .tabs { display: flex; gap: 6px; background: #f1f5f9; padding: 4px; border-radius: 10px; flex-wrap: wrap; }
+    .tab-btn { border: none; background: transparent; padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      color: var(--muted); cursor: pointer; }
+    .tab-btn.active { background: var(--navy); color: #fff; }
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .filters input, .filters select { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 13px; background: #fff; }
+
+    .table-wrap { background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow-x: auto; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+    table { width: 100%; border-collapse: collapse; min-width: 980px; }
+    thead { background: var(--navy); color: #fff; }
+    th { text-align: left; padding: 13px 14px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+    td { padding: 14px; border-bottom: 1px solid var(--border); vertical-align: top; font-size: 13px; }
+    tr:last-child td { border-bottom: none; }
+    .pilar-pill { display: inline-block; background: #eff6ff; color: #1d4ed8; font-size: 10px; font-weight: 700; padding: 3px 8px;
+      border-radius: 999px; margin-bottom: 6px; text-transform: uppercase; }
+    .iniciativa-title { font-weight: 700; color: var(--navy); margin-bottom: 4px; }
+    .iniciativa-sub { color: var(--muted); font-size: 12px; line-height: 1.4; white-space: pre-wrap; }
+    .delegate-btn { margin-top: 6px; border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; border-radius: 999px;
+      padding: 4px 10px; font-size: 11px; font-weight: 600; cursor: pointer; }
+    .status-select { border: 1px solid #bfdbfe; background: #eff6ff; color: #1e40af; border-radius: 999px; padding: 5px 10px;
+      font-size: 12px; font-weight: 600; cursor: pointer; }
+    .progress-bar { width: 100px; height: 7px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .progress-fill { height: 100%; background: #f59e0b; } .progress-fill.done { background: var(--green); }
+    .alert-text { color: #b45309; font-size: 12px; font-weight: 600; margin-top: 4px; }
+    .overdue { color: #e11d48; }
+    .icon-btn { border: 1px solid var(--border); background: #fff; border-radius: 8px; padding: 6px 8px; cursor: pointer; font-size: 14px; margin: 0 2px 4px 0; }
+    .icon-btn:hover { background: #f8fafc; }
+    .icon-btn.del { color: #dc2626; border-color: #fecaca; background: #fef2f2; }
+
+    .kanban-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .kanban-col { background: #e2e8f0; border-radius: 12px; padding: 12px; min-height: 300px; }
+    .kanban-col h3 { margin: 0 0 12px; font-size: 13px; color: var(--navy); text-transform: uppercase; }
+    .kanban-card { background: #fff; border-radius: 10px; padding: 12px; margin-bottom: 10px; border: 1px solid var(--border); }
+
+    .agenda-wrap { display: grid; gap: 14px; }
+    .agenda-day { background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+    .agenda-day h3 { margin: 0; padding: 10px 16px; background: #f8fafc; border-bottom: 1px solid var(--border); font-size: 13px;
+      color: var(--navy); text-transform: capitalize; }
+    .agenda-day.today h3 { background: #e0f2fe; color: #075985; }
+    .ev { display: grid; grid-template-columns: 120px 1fr auto; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); align-items: center; }
+    .ev:last-child { border-bottom: none; }
+    .ev-time { font-weight: 700; color: var(--ms); font-size: 13px; }
+    .ev-title { font-weight: 600; } .ev-meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .ev.past { opacity: .5; }
+    .ev.now { background: #f0fdf4; }
+    .ev a { color: var(--ms); font-size: 12px; font-weight: 600; text-decoration: none; margin-left: 8px; }
+    .empty { padding: 24px; text-align: center; color: var(--muted); }
+
+    .badge-estado { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .badge-done { background: #dcfce7; color: #166534; } .badge-desc { background: #f1f5f9; color: #475569; }
+
+    .modal-bg { display: none; position: fixed; inset: 0; background: rgba(15,23,42,.55); align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+    .modal { background: #fff; width: 100%; max-width: 540px; border-radius: 16px; overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,.2);
+      max-height: 90vh; display: flex; flex-direction: column; }
+    .modal-header { background: linear-gradient(135deg, #1e1b4b, #312e81); color: #fff; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; }
+    .modal-header button { background: none; border: none; color: #fff; font-size: 18px; cursor: pointer; }
+    .modal-body { padding: 18px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+    .modal-body label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+    .modal-body input, .modal-body textarea, .modal-body select { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; font-size: 13px; }
+    .modal-footer { padding: 12px 18px; background: #f8fafc; display: flex; justify-content: flex-end; gap: 8px; }
+    .info-box { background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3; padding: 10px 12px; border-radius: 8px; font-size: 12px; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .guide-item { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .guide-item h4 { margin: 0 0 4px; font-size: 13px; color: var(--navy); }
+    .guide-item p { margin: 0; font-size: 12.5px; color: #334155; line-height: 1.45; }
+
+    .login-card { max-width: 520px; margin: 60px auto; background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 28px; text-align: center; }
+    .login-card h2 { margin-top: 0; color: var(--navy); }
+    .login-card p { color: var(--muted); font-size: 14px; line-height: 1.5; }
+    .login-card input { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 13px; margin: 8px 0 14px; }
+
+    #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 18px;
+      border-radius: 10px; font-size: 13px; display: none; z-index: 2000; max-width: 90vw; }
+    @media (max-width: 900px) { .kanban-grid { grid-template-columns: 1fr; } .ev { grid-template-columns: 90px 1fr; } }
+  </style>
+</head>
+<body>
+
+  <header class="header">
+    <div class="header-left">
+      <div class="logo-box">🧠</div>
+      <div>
+        <h1 class="title">Segundo Cerebro UC · Agenda y Compromisos</h1>
+        <span class="badge-active badge-off" id="connBadge">● Sin conectar</span>
+        <p class="subtitle" id="subtitle">Outlook Calendar + Microsoft To Do · fadecortillas@uc.cl</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="clock-pill" id="clockDisplay">…</div>
+      <button class="btn btn-green" onclick="openTaskModal()" data-auth>+ Nuevo Compromiso</button>
+      <button class="btn btn-blue" onclick="syncAll()" data-auth>↻ Sincronizar</button>
+      <button class="btn btn-dark" onclick="exportCSV()" data-auth>📄 CSV</button>
+      <button class="btn btn-guide" onclick="openModal('guideModal')">❓ Cómo funciona</button>
+      <button class="btn btn-guide" onclick="signOut()" data-auth>Salir</button>
+    </div>
+  </header>
+
+  <!-- PANTALLA DE INICIO DE SESIÓN / CONFIGURACIÓN -->
+  <section id="loginView" class="login-card" style="display:none;">
+    <h2>Conecta tu cuenta UC</h2>
+    <div id="setupBox" style="display:none;">
+      <p>Primera vez: pega el <strong>Application (client) ID</strong> de la app que registraste en Microsoft Entra (ver <em>Instalar.md</em>). Queda guardado en este navegador.</p>
+      <input id="clientIdInput" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+    </div>
+    <p>Inicia sesión con <strong>fadecortillas@uc.cl</strong>. El tablero lee tu calendario de Outlook y guarda tus compromisos en una lista de Microsoft To Do llamada <strong>“Compromisos UC”</strong>.</p>
+    <button class="btn btn-ms" onclick="signIn()">Iniciar sesión con Microsoft</button>
+    <p id="loginError" style="color:#e11d48; font-size:13px;"></p>
+    <p style="font-size:12px;"><a href="#" onclick="resetClientId();return false;">Cambiar client ID</a></p>
+  </section>
+
+  <main class="container" id="appView" style="display:none;">
+    <section class="kpi-grid">
+      <div class="kpi-card kpi-agenda" id="kpiAgenda" onclick="switchView('agenda')">
+        <div class="kpi-info"><span class="kpi-label">Reuniones hoy</span><span class="kpi-value" id="kpiAgendaVal">0</span><span class="kpi-sub" id="kpiAgendaSub">Agenda UC</span></div>
+        <div class="kpi-icon">📅</div>
+      </div>
+      <div class="kpi-card" id="kpiTotal" onclick="applyKpiFilter('total')">
+        <div class="kpi-info"><span class="kpi-label">Total Activos</span><span class="kpi-value" id="kpiTotalVal">0</span><span class="kpi-sub">Ver todo</span></div>
+        <div class="kpi-icon">📚</div>
+      </div>
+      <div class="kpi-card kpi-mine" id="kpiMine" onclick="applyKpiFilter('mine')">
+        <div class="kpi-info"><span class="kpi-label">En Curso / Pend.</span><span class="kpi-value" id="kpiMineVal">0</span><span class="kpi-sub">Ejecución propia</span></div>
+        <div class="kpi-icon">⏳</div>
+      </div>
+      <div class="kpi-card kpi-del" id="kpiDel" onclick="applyKpiFilter('delegated')">
+        <div class="kpi-info"><span class="kpi-label">Delegados (@)</span><span class="kpi-value" id="kpiDelVal">0</span><span class="kpi-sub">Seguimiento 48h</span></div>
+        <div class="kpi-icon">@</div>
+      </div>
+      <div class="kpi-card kpi-blocked" id="kpiBlocked" onclick="applyKpiFilter('blocked')">
+        <div class="kpi-info"><span class="kpi-label">Bloqueados / Vencidos</span><span class="kpi-value" id="kpiBlockedVal">0</span><span class="kpi-sub">Desbloquear hoy</span></div>
+        <div class="kpi-icon">⚠️</div>
+      </div>
+      <div class="kpi-card kpi-done" id="kpiDone" onclick="switchView('history')">
+        <div class="kpi-info"><span class="kpi-label">Cerrados</span><span class="kpi-value" id="kpiDoneVal">0</span><span class="kpi-sub">Histórico</span></div>
+        <div class="kpi-icon">✅</div>
+      </div>
+    </section>
+
+    <div class="toolbar">
+      <div class="tabs">
+        <button id="tab-agenda" class="tab-btn" onclick="switchView('agenda')">📅 Agenda 7 días</button>
+        <button id="tab-table" class="tab-btn active" onclick="switchView('table')">📋 Tabla Ejecutiva</button>
+        <button id="tab-kanban" class="tab-btn" onclick="switchView('kanban')">🗂️ Kanban</button>
+        <button id="tab-history" class="tab-btn" onclick="switchView('history')">🗄️ Histórico</button>
+      </div>
+      <div class="filters">
+        <input id="searchInput" type="text" placeholder="🔍 Buscar compromiso, @delegado o nota..." oninput="renderCurrentView()" />
+        <select id="ambitoFilter" onchange="renderCurrentView()"><option value="">Todos los ámbitos</option></select>
+        <select id="delegateFilter" onchange="renderCurrentView()"><option value="">Todos los @Delegados</option></select>
+        <select id="statusFilter" onchange="renderCurrentView()">
+          <option value="">Todos los Estados</option>
+          <option>Pendiente</option><option>En curso</option><option>Bloqueado</option>
+        </select>
+        <button class="btn btn-light" onclick="importFlagged()" title="Trae los correos marcados con bandera en Outlook">🚩 Importar correos marcados (<span id="flagCount">0</span>)</button>
+      </div>
+    </div>
+
+    <div id="agendaView" class="agenda-wrap" style="display:none;"></div>
+
+    <div id="tableView" class="table-wrap">
+      <table>
+        <thead><tr>
+          <th style="width:25%;">Ámbito & Compromiso</th>
+          <th style="width:16%;">Contraparte & Delegación (@)</th>
+          <th style="width:12%;">Estado</th>
+          <th style="width:9%;">Avance</th>
+          <th style="width:14%;">Fechas & Alerta</th>
+          <th style="width:16%;">Notas / Próximo paso</th>
+          <th style="width:8%;">Acciones</th>
+        </tr></thead>
+        <tbody id="tableBody"><tr><td colspan="7" class="empty">Cargando compromisos…</td></tr></tbody>
+      </table>
+    </div>
+
+    <div id="kanbanView" class="kanban-grid" style="display:none;">
+      <div class="kanban-col"><h3>⏳ Pendiente</h3><div id="kbPendiente"></div></div>
+      <div class="kanban-col"><h3>⚙️ En curso</h3><div id="kbEnCurso"></div></div>
+      <div class="kanban-col"><h3>🚧 Bloqueado</h3><div id="kbBloqueado"></div></div>
+    </div>
+
+    <div id="historyView" class="table-wrap" style="display:none;">
+      <table>
+        <thead><tr>
+          <th style="width:30%;">Compromiso / Entregable</th><th style="width:18%;">Contraparte / @Delegado</th>
+          <th style="width:12%;">Estado final</th><th style="width:14%;">Cerrado</th><th style="width:26%;">Notas</th><th>Reabrir</th>
+        </tr></thead>
+        <tbody id="historyTableBody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <!-- MODAL NUEVO / EDITAR -->
+  <div id="taskModal" class="modal-bg"><div class="modal">
+    <div class="modal-header"><strong id="taskModalTitle">Nuevo Compromiso</strong><button onclick="closeModal('taskModal')">×</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="editId" />
+      <label>Compromiso</label><input id="fIniciativa" type="text" />
+      <label>Entregable esperado</label><input id="fEntregable" type="text" />
+      <div class="row2">
+        <div><label>Ámbito</label><input id="fAmbito" list="ambitoList" placeholder="UC, Docencia, PMI…" /></div>
+        <div><label>Contraparte</label><input id="fPartner" type="text" /></div>
+      </div>
+      <div class="row2">
+        <div><label>@Delegado</label><input id="fDelegado" type="text" placeholder="@Nombre Apellido" /></div>
+        <div><label>Correo del delegado</label><input id="fDelegadoEmail" type="email" placeholder="nombre@uc.cl" /></div>
+      </div>
+      <label>Estado</label>
+      <select id="fEstado"><option>Pendiente</option><option>En curso</option><option>Bloqueado</option><option>Completado</option><option>Descartado</option></select>
+      <div class="row2">
+        <div><label>Fecha compromiso</label><input id="fCompromiso" type="date" /></div>
+        <div><label>Fecha final</label><input id="fFinal" type="date" /></div>
+      </div>
+      <label>Notas / Contexto</label><textarea id="fNotas" rows="3"></textarea>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-light" onclick="closeModal('taskModal')">Cancelar</button>
+      <button class="btn btn-green" id="saveTaskBtn" onclick="saveTaskModal()">Guardar en To Do</button>
+    </div>
+  </div></div>
+  <datalist id="ambitoList"></datalist>
+
+  <!-- MODAL DELEGAR / CORREO -->
+  <div id="emailModal" class="modal-bg"><div class="modal">
+    <div class="modal-header"><strong id="emailModalTitle">Delegar</strong><button onclick="closeModal('emailModal')">×</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="eTaskId" /><input type="hidden" id="eMode" />
+      <div class="info-box" id="eInfo"></div>
+      <label>Para</label><input id="eTo" type="email" placeholder="nombre@uc.cl" />
+      <label>Asunto</label><input id="eSubject" type="text" />
+      <label>Mensaje</label><textarea id="eBody" rows="8"></textarea>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-light" onclick="closeModal('emailModal')">Cerrar</button>
+      <button class="btn btn-ms" id="sendBtn" onclick="sendEmailModal()">Enviar desde Outlook</button>
+    </div>
+  </div></div>
+
+  <!-- MODAL AGENDAR BLOQUE -->
+  <div id="blockModal" class="modal-bg"><div class="modal">
+    <div class="modal-header"><strong>📅 Bloquear tiempo en Outlook</strong><button onclick="closeModal('blockModal')">×</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="bTaskId" />
+      <label>Título</label><input id="bTitle" type="text" />
+      <div class="row2">
+        <div><label>Día</label><input id="bDate" type="date" /></div>
+        <div><label>Hora inicio</label><input id="bTime" type="time" value="09:00" /></div>
+      </div>
+      <label>Duración</label>
+      <select id="bDur"><option value="30">30 min</option><option value="60" selected>1 hora</option><option value="90">1 h 30</option><option value="120">2 horas</option></select>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-light" onclick="closeModal('blockModal')">Cancelar</button>
+      <button class="btn btn-ms" id="blockBtn" onclick="saveBlock()">Crear bloque</button>
+    </div>
+  </div></div>
+
+  <!-- MODAL GUÍA -->
+  <div id="guideModal" class="modal-bg"><div class="modal">
+    <div class="modal-header"><strong>❓ ¿Cómo funciona?</strong><button onclick="closeModal('guideModal')">×</button></div>
+    <div class="modal-body">
+      <div class="guide-item"><h4>📅 1. Agenda UC</h4><p>La pestaña <strong>Agenda 7 días</strong> lee tu calendario de Outlook UC en vivo, con botón para unirte a cada Teams. La reunión en curso aparece en verde.</p></div>
+      <div class="guide-item"><h4>✅ 2. Compromisos en Microsoft To Do</h4><p>Todo se guarda en la lista <strong>“Compromisos UC”</strong> de To Do, así que también los ves en Outlook, Teams y el celular. Si los editas allá, aparecen aquí al sincronizar.</p></div>
+      <div class="guide-item"><h4>🚩 3. Captura desde correo</h4><p>Marca un correo con <strong>bandera</strong> en Outlook. Con el botón <strong>Importar correos marcados</strong> se vuelve compromiso <em>Pendiente</em> a 48 h, sin duplicar.</p></div>
+      <div class="guide-item"><h4>@ 4. Delegar con control 48h</h4><p><strong>@ Delegar</strong> envía el correo desde tu Outlook UC y crea una reunión de control de 15 min en 48 h hábiles (10:00) con la persona invitada.</p></div>
+      <div class="guide-item"><h4>📅 5. Bloquear tiempo</h4><p>El ícono de calendario en cada fila reserva un bloque en tu Outlook para trabajar ese compromiso.</p></div>
+      <div class="guide-item"><h4>🗄️ 6. Histórico</h4><p>Lo <strong>Completado</strong> o <strong>Descartado</strong> pasa solo al Histórico. Desde ahí puedes reabrirlo.</p></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-blue" onclick="closeModal('guideModal')">Entendido</button></div>
+  </div></div>
+
+  <div id="toast"></div>
+
+<script>
+/* ================= CONFIGURACIÓN ================= */
+// Puedes dejarlo vacío: la primera vez el tablero te pide el client ID y lo guarda en el navegador.
+const CLIENT_ID_DEFAULT = '';
+const TZ = 'America/Santiago';
+const LIST_NAME = 'Compromisos UC';
+const SCOPES = ['User.Read', 'Calendars.ReadWrite', 'Tasks.ReadWrite', 'Mail.Send'];
+const GRAPH = 'https://graph.microsoft.com/v1.0';
+const AMBITOS_BASE = ['UC', 'Docencia', 'Investigación', 'Consultor', 'Emprendedor', 'Speaker', 'PMI', 'Personal'];
+
+// Estados del tablero <-> estados de Microsoft To Do
+const TO_GRAPH = { 'Pendiente': 'notStarted', 'En curso': 'inProgress', 'Bloqueado': 'waitingOnOthers', 'Completado': 'completed', 'Descartado': 'deferred' };
+const FROM_GRAPH = Object.fromEntries(Object.entries(TO_GRAPH).map(([k, v]) => [v, k]));
+
+/* ================= ESTADO ================= */
+let msal = null, account = null, me = null;
+let listId = null, flaggedListId = null, flaggedTasks = [];
+let allTasks = [], events = [];
+let currentView = 'table', kpiMode = 'total';
+
+/* ================= UTILIDADES ================= */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function toast(msg, ms = 3500) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', ms); }
+function ymd(d) { return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); }
+function addDays(dateStr, n) { const d = new Date(dateStr + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+function addBusinessDays(dateStr, n) { let d = dateStr, c = 0; while (c < n) { d = addDays(d, 1); const wd = new Date(d + 'T12:00:00').getDay(); if (wd !== 0 && wd !== 6) c++; } return d; }
+function fmtDate(s) { if (!s) return '—'; const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; }
+function openModal(id) { $(id).style.display = 'flex'; }
+function closeModal(id) { $(id).style.display = 'none'; }
+function updateClock() { $('clockDisplay').textContent = new Date().toLocaleString('es-CL', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); }
+setInterval(updateClock, 30000); updateClock();
+
+/* ================= AUTENTICACIÓN ================= */
+function getClientId() { return CLIENT_ID_DEFAULT || localStorage.getItem('sc_uc_client_id') || ''; }
+function resetClientId() { localStorage.removeItem('sc_uc_client_id'); location.reload(); }
+
+async function initAuth() {
+  let cid = getClientId();
+  if (!cid) { $('setupBox').style.display = 'block'; showLogin(); return; }
+  msal = new msal_lib.PublicClientApplication({
+    auth: { clientId: cid, authority: 'https://login.microsoftonline.com/organizations', redirectUri: location.origin + location.pathname },
+    cache: { cacheLocation: 'localStorage' }
+  });
+  await msal.initialize();
+  const resp = await msal.handleRedirectPromise().catch(e => { $('loginError').textContent = e.message; });
+  account = (resp && resp.account) || msal.getAllAccounts()[0] || null;
+  if (account) { await startApp(); } else { showLogin(); }
+}
+const msal_lib = window.msal;
+
+function showLogin() { $('loginView').style.display = 'block'; $('appView').style.display = 'none'; document.querySelectorAll('[data-auth]').forEach(b => b.style.display = 'none'); }
+
+async function signIn() {
+  $('loginError').textContent = '';
+  if (!getClientId()) {
+    const v = $('clientIdInput').value.trim();
+    if (!/^[0-9a-f-]{36}$/i.test(v)) { $('loginError').textContent = 'Ese client ID no tiene el formato correcto.'; return; }
+    localStorage.setItem('sc_uc_client_id', v);
+    await initAuth(); if (account) return;
+  }
+  try {
+    const r = await msal.loginPopup({ scopes: SCOPES, loginHint: 'fadecortillas@uc.cl', prompt: 'select_account' });
+    account = r.account; await startApp();
+  } catch (e) {
+    $('loginError').textContent = explainAuthError(e);
+  }
+}
+function explainAuthError(e) {
+  const m = String(e && (e.errorMessage || e.message) || e);
+  if (/AADSTS65001|consent|AADSTS90094/i.test(m)) return 'La UC pide aprobación de un administrador para estos permisos. Revisa el Plan B en Instalar.md. Detalle: ' + m;
+  if (/AADSTS50011|redirect/i.test(m)) return 'La dirección de esta página no está registrada como Redirect URI en la app de Entra. Detalle: ' + m;
+  if (/popup/i.test(m)) return 'El navegador bloqueó la ventana emergente. Permite pop-ups para este sitio y reintenta.';
+  return m;
+}
+function signOut() { msal.logoutPopup({ account }).finally(() => location.reload()); }
+
+async function token() {
+  try { return (await msal.acquireTokenSilent({ scopes: SCOPES, account })).accessToken; }
+  catch (e) { return (await msal.acquireTokenPopup({ scopes: SCOPES, account })).accessToken; }
+}
+async function graph(path, opts = {}) {
+  const res = await fetch(path.startsWith('http') ? path : GRAPH + path, {
+    method: opts.method || 'GET',
+    headers: { Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json', Prefer: `outlook.timezone="${TZ}"`, ...(opts.headers || {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+  if (res.status === 204 || res.status === 202) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data.error && data.error.message) || ('Error ' + res.status));
+  return data;
+}
+async function graphAll(path) { let out = [], next = path; while (next) { const d = await graph(next); out = out.concat(d.value || []); next = d['@odata.nextLink']; } return out; }
+
+/* ================= ARRANQUE ================= */
+async function startApp() {
+  $('loginView').style.display = 'none'; $('appView').style.display = 'block';
+  document.querySelectorAll('[data-auth]').forEach(b => b.style.display = '');
+  try {
+    me = await graph('/me?$select=displayName,mail,userPrincipalName');
+    $('connBadge').textContent = '● Conectado a Microsoft 365'; $('connBadge').classList.remove('badge-off');
+    $('subtitle').textContent = `Outlook Calendar + Microsoft To Do · ${me.mail || me.userPrincipalName}`;
+    await ensureLists();
+    await syncAll(true);
+  } catch (e) { toast('Error al conectar: ' + e.message, 8000); }
+}
+
+async function ensureLists() {
+  const lists = await graphAll('/me/todo/lists');
+  let l = lists.find(x => x.displayName === LIST_NAME);
+  if (!l) l = await graph('/me/todo/lists', { method: 'POST', body: { displayName: LIST_NAME } });
+  listId = l.id;
+  const f = lists.find(x => x.wellknownListName === 'flaggedEmails');
+  flaggedListId = f ? f.id : null;
+}
+
+async function syncAll(silent) {
+  try {
+    await Promise.all([loadTasks(), loadAgenda(), loadFlagged()]);
+    renderAll();
+    if (!silent) toast('Sincronizado ✓');
+  } catch (e) { toast('No se pudo sincronizar: ' + e.message, 8000); }
+}
+
+/* ================= COMPROMISOS (To Do) ================= */
+// Los campos extra se guardan en las notas de la tarea de To Do, una línea por campo.
+const FIELDS = [['entregable', 'Entregable'], ['ambito', 'Ámbito'], ['partner', 'Contraparte'], ['delegado', 'Delegado'], ['delegadoEmail', 'Correo delegado'], ['final', 'Fecha final']];
+function bodyFromTask(t) {
+  const lines = FIELDS.filter(([k]) => t[k]).map(([k, label]) => `${label}: ${t[k]}`);
+  return lines.join('\n') + (t.notas ? `\nNotas: ${t.notas}` : '');
+}
+function taskFromGraph(g) {
+  const content = (g.body && g.body.content || '').replace(/\r/g, '');
+  const t = { id: g.id, iniciativa: g.title || '', estado: FROM_GRAPH[g.status] || 'Pendiente', notas: '',
+    compromiso: g.dueDateTime ? g.dueDateTime.dateTime.slice(0, 10) : '',
+    cerrado: g.completedDateTime ? g.completedDateTime.dateTime.slice(0, 10) : (g.lastModifiedDateTime || '').slice(0, 10) };
+  let recognized = false;
+  const notasIdx = content.search(/^Notas:/m);
+  const head = notasIdx >= 0 ? content.slice(0, notasIdx) : content;
+  head.split('\n').forEach(line => {
+    const f = FIELDS.find(([, label]) => line.startsWith(label + ':'));
+    if (f) { t[f[0]] = line.slice(f[1].length + 1).trim(); recognized = true; }
+  });
+  if (notasIdx >= 0) t.notas = content.slice(notasIdx + 6).trim();
+  else if (!recognized) t.notas = content.trim(); // tarea creada a mano en To Do
+  return t;
+}
+function graphFromTask(t) {
+  const g = { title: t.iniciativa, status: TO_GRAPH[t.estado] || 'notStarted', body: { contentType: 'text', content: bodyFromTask(t) } };
+  g.dueDateTime = t.compromiso ? { dateTime: t.compromiso + 'T00:00:00', timeZone: TZ } : null;
+  return g;
+}
+async function loadTasks() {
+  const items = await graphAll(`/me/todo/lists/${listId}/tasks?$top=100`);
+  allTasks = items.map(taskFromGraph);
+}
+async function saveTask(t) {
+  const body = graphFromTask(t);
+  if (t.id) { await graph(`/me/todo/lists/${listId}/tasks/${t.id}`, { method: 'PATCH', body }); }
+  else { const r = await graph(`/me/todo/lists/${listId}/tasks`, { method: 'POST', body }); t.id = r.id; }
+}
+
+const isActive = t => t.estado !== 'Completado' && t.estado !== 'Descartado';
+const isOverdue = t => isActive(t) && t.compromiso && t.compromiso < ymd(new Date());
+
+/* ================= CORREOS MARCADOS ================= */
+async function loadFlagged() {
+  if (!flaggedListId) { flaggedTasks = []; $('flagCount').textContent = 0; return; }
+  const items = await graphAll(`/me/todo/lists/${flaggedListId}/tasks?$top=100&$expand=linkedResources`);
+  const titles = allTasks.map(t => t.iniciativa.toLowerCase());
+  flaggedTasks = items.filter(i => i.status !== 'completed' && !titles.includes(('[Correo] ' + i.title).toLowerCase()));
+  $('flagCount').textContent = flaggedTasks.length;
+}
+async function importFlagged() {
+  if (!flaggedTasks.length) { toast('No hay correos marcados nuevos. Marca correos con bandera en Outlook.'); return; }
+  const today = ymd(new Date()), in48 = addDays(today, 2);
+  let n = 0;
+  for (const f of flaggedTasks) {
+    const link = (f.linkedResources || [])[0];
+    const t = { iniciativa: '[Correo] ' + f.title, estado: 'Pendiente', compromiso: f.dueDateTime ? f.dueDateTime.dateTime.slice(0, 10) : in48,
+      final: in48, ambito: 'UC', entregable: 'Revisar hilo y definir próximo paso / delegación',
+      notas: `Capturado desde correo marcado (${today})` + (link && link.webUrl ? `\nAbrir correo: ${link.webUrl}` : '') };
+    await saveTask(t); n++;
+  }
+  toast(`${n} correo(s) importado(s) como compromiso`);
+  await syncAll(true);
+}
+
+/* ================= AGENDA (Outlook) ================= */
+async function loadAgenda() {
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const end = new Date(start.getTime() + 7 * 86400000);
+  const q = `/me/calendarView?startDateTime=${start.toISOString()}&endDateTime=${end.toISOString()}&$orderby=start/dateTime&$top=200` +
+    `&$select=subject,start,end,location,isAllDay,isCancelled,showAs,onlineMeeting,webLink,organizer`;
+  events = (await graphAll(q)).filter(e => !e.isCancelled);
+}
+function renderAgenda() {
+  const wrap = $('agendaView');
+  if (!events.length) { wrap.innerHTML = '<div class="agenda-day"><div class="empty">Sin eventos en los próximos 7 días.</div></div>'; return; }
+  const today = ymd(new Date()), now = new Date();
+  const byDay = {};
+  events.forEach(e => { const d = e.start.dateTime.slice(0, 10); (byDay[d] = byDay[d] || []).push(e); });
+  wrap.innerHTML = Object.keys(byDay).sort().map(d => {
+    const label = new Date(d + 'T12:00:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
+    // compromisos que vencen ese día
+    const due = allTasks.filter(t => isActive(t) && t.compromiso === d);
+    const rows = byDay[d].map(e => {
+      const s = e.start.dateTime.slice(11, 16), f = e.end.dateTime.slice(11, 16);
+      const sD = new Date(e.start.dateTime + offsetFor(e.start.dateTime)), eD = new Date(e.end.dateTime + offsetFor(e.end.dateTime));
+      const cls = eD < now ? 'past' : (sD <= now && now < eD ? 'now' : '');
+      const join = e.onlineMeeting && e.onlineMeeting.joinUrl ? `<a href="${esc(e.onlineMeeting.joinUrl)}" target="_blank" rel="noopener">Unirse a Teams</a>` : '';
+      return `<div class="ev ${cls}">
+        <div class="ev-time">${e.isAllDay ? 'Todo el día' : s + ' – ' + f}</div>
+        <div><div class="ev-title">${esc(e.subject || '(sin título)')}</div>
+          <div class="ev-meta">${esc(e.location && e.location.displayName || '')}${e.organizer ? ' · ' + esc(e.organizer.emailAddress.name) : ''}</div></div>
+        <div>${join}<a href="${esc(e.webLink)}" target="_blank" rel="noopener">Abrir</a></div>
+      </div>`;
+    }).join('');
+    const dueRows = due.map(t => `<div class="ev"><div class="ev-time" style="color:#ea580c;">Vence</div><div><div class="ev-title">${esc(t.iniciativa)}</div><div class="ev-meta">${esc(t.estado)}${t.delegado ? ' · ' + esc(t.delegado) : ''}</div></div><div></div></div>`).join('');
+    return `<div class="agenda-day ${d === today ? 'today' : ''}"><h3>${d === today ? 'Hoy · ' : ''}${label}</h3>${rows}${dueRows}</div>`;
+  }).join('');
+}
+// Offset aproximado de Santiago para comparar con "ahora" (verano -03, invierno -04)
+function offsetFor(dt) { const d = new Date(dt + 'Z'); const parts = new Intl.DateTimeFormat('en-US', { timeZone: TZ, timeZoneName: 'shortOffset' }).formatToParts(d); const o = (parts.find(p => p.type === 'timeZoneName') || {}).value || 'GMT-3'; const m = o.match(/GMT([+-]\d+)/); const h = m ? parseInt(m[1], 10) : -3; return (h < 0 ? '-' : '+') + String(Math.abs(h)).padStart(2, '0') + ':00'; }
+
+/* ================= RENDER ================= */
+function renderAll() { updateKpis(); populateFilters(); renderCurrentView(); }
+
+function updateKpis() {
+  const active = allTasks.filter(isActive);
+  const today = ymd(new Date());
+  const todays = events.filter(e => e.start.dateTime.slice(0, 10) === today);
+  $('kpiAgendaVal').textContent = todays.length;
+  const next = todays.find(e => new Date(e.end.dateTime + offsetFor(e.end.dateTime)) > new Date());
+  $('kpiAgendaSub').textContent = next ? `Próxima ${next.isAllDay ? 'todo el día' : next.start.dateTime.slice(11, 16)}` : 'Agenda libre';
+  $('kpiTotalVal').textContent = active.length;
+  $('kpiMineVal').textContent = active.filter(t => !t.delegado && t.estado !== 'Bloqueado').length;
+  $('kpiDelVal').textContent = active.filter(t => t.delegado).length;
+  $('kpiBlockedVal').textContent = active.filter(t => t.estado === 'Bloqueado' || isOverdue(t)).length;
+  $('kpiDoneVal').textContent = allTasks.length - active.length;
+}
+
+function populateFilters() {
+  const amb = [...new Set(AMBITOS_BASE.concat(allTasks.map(t => t.ambito).filter(Boolean)))];
+  $('ambitoList').innerHTML = amb.map(a => `<option value="${esc(a)}">`).join('');
+  const keepA = $('ambitoFilter').value;
+  $('ambitoFilter').innerHTML = '<option value="">Todos los ámbitos</option>' + [...new Set(allTasks.map(t => t.ambito).filter(Boolean))].map(a => `<option>${esc(a)}</option>`).join('');
+  $('ambitoFilter').value = keepA;
+  const keepD = $('delegateFilter').value;
+  $('delegateFilter').innerHTML = '<option value="">Todos los @Delegados</option>' + [...new Set(allTasks.map(t => t.delegado).filter(Boolean))].map(d => `<option>${esc(d)}</option>`).join('');
+  $('delegateFilter').value = keepD;
+}
+
+function applyKpiFilter(mode) {
+  kpiMode = mode;
+  ['kpiTotal', 'kpiMine', 'kpiDel', 'kpiBlocked'].forEach(id => $(id).classList.remove('active-kpi'));
+  ({ total: 'kpiTotal', mine: 'kpiMine', delegated: 'kpiDel', blocked: 'kpiBlocked' })[mode] && $(({ total: 'kpiTotal', mine: 'kpiMine', delegated: 'kpiDel', blocked: 'kpiBlocked' })[mode]).classList.add('active-kpi');
+  if (currentView === 'agenda' || currentView === 'history') switchView('table'); else renderCurrentView();
+}
+
+function switchView(view) {
+  currentView = view;
+  ['agenda', 'table', 'kanban', 'history'].forEach(v => { $(v + 'View').style.display = v === view ? (v === 'kanban' ? 'grid' : (v === 'agenda' ? 'grid' : 'block')) : 'none'; $('tab-' + v).classList.toggle('active', v === view); });
+  renderCurrentView();
+}
+
+function getFiltered(list) {
+  const q = $('searchInput').value.toLowerCase(), a = $('ambitoFilter').value, d = $('delegateFilter').value, s = $('statusFilter').value;
+  return list.filter(t => {
+    if (kpiMode === 'mine' && (t.delegado || t.estado === 'Bloqueado')) return false;
+    if (kpiMode === 'delegated' && !t.delegado) return false;
+    if (kpiMode === 'blocked' && !(t.estado === 'Bloqueado' || isOverdue(t))) return false;
+    if (a && t.ambito !== a) return false;
+    if (d && t.delegado !== d) return false;
+    if (s && t.estado !== s) return false;
+    if (q && !(t.iniciativa + ' ' + t.delegado + ' ' + t.notas + ' ' + t.partner + ' ' + t.entregable).toLowerCase().includes(q)) return false;
+    return true;
+  }).sort((x, y) => (x.compromiso || '9999').localeCompare(y.compromiso || '9999'));
+}
+
+function renderCurrentView() {
+  if (currentView === 'agenda') return renderAgenda();
+  if (currentView === 'history') return renderHistory();
+  const list = getFiltered(allTasks.filter(isActive));
+  currentView === 'kanban' ? renderKanban(list) : renderTable(list);
+}
+
+const AVANCE = { 'Pendiente': 15, 'En curso': 50, 'Bloqueado': 20 };
+function statusSelect(t) {
+  return `<select class="status-select" onchange="changeStatus('${t.id}', this.value)">` +
+    Object.keys(TO_GRAPH).map(s => `<option ${s === t.estado ? 'selected' : ''}>${s}</option>`).join('') + '</select>';
+}
+function renderTable(list) {
+  if (!list.length) { $('tableBody').innerHTML = '<tr><td colspan="7" class="empty">Sin compromisos activos con este filtro. Usa “+ Nuevo Compromiso”.</td></tr>'; return; }
+  const today = ymd(new Date());
+  $('tableBody').innerHTML = list.map(t => {
+    const over = isOverdue(t), dueToday = t.compromiso === today;
+    return `<tr>
+      <td>${t.ambito ? `<span class="pilar-pill">${esc(t.ambito)}</span>` : ''}
+        <div class="iniciativa-title">${esc(t.iniciativa)}</div><div class="iniciativa-sub">${esc(t.entregable || '')}</div></td>
+      <td><div>${esc(t.partner || '—')}</div>
+        ${t.delegado ? `<div style="color:#4338ca;font-weight:600;margin-top:4px;">${esc(t.delegado)}</div>` : ''}
+        <button class="delegate-btn" onclick="openDelegate('${t.id}')">@ Delegar</button></td>
+      <td>${statusSelect(t)}</td>
+      <td>${AVANCE[t.estado] || 0}%<div class="progress-bar"><div class="progress-fill" style="width:${AVANCE[t.estado] || 0}%"></div></div></td>
+      <td><div>Compromiso: <strong>${fmtDate(t.compromiso)}</strong></div><div>Final: ${fmtDate(t.final)}</div>
+        ${over ? '<div class="alert-text overdue">⚠️ Vencido</div>' : dueToday ? '<div class="alert-text">⏰ Vence hoy</div>' : ''}</td>
+      <td><div class="iniciativa-sub">${esc(t.notas || '')}</div></td>
+      <td><button class="icon-btn" title="Editar" onclick="openTaskModal('${t.id}')">✏️</button>
+        <button class="icon-btn" title="Correo" onclick="openEmail('${t.id}')">✉️</button>
+        <button class="icon-btn" title="Bloquear tiempo" onclick="openBlock('${t.id}')">📅</button>
+        <button class="icon-btn del" title="Eliminar" onclick="deleteTask('${t.id}')">🗑️</button></td>
+    </tr>`;
+  }).join('');
+}
+function renderKanban(list) {
+  const card = t => `<div class="kanban-card">${t.ambito ? `<span class="pilar-pill">${esc(t.ambito)}</span>` : ''}
+    <div class="iniciativa-title">${esc(t.iniciativa)}</div>
+    <div class="iniciativa-sub">${fmtDate(t.compromiso)}${t.delegado ? ' · ' + esc(t.delegado) : ''}${isOverdue(t) ? ' · <span class="overdue">Vencido</span>' : ''}</div>
+    <div style="margin-top:8px;">${statusSelect(t)} <button class="icon-btn" onclick="openTaskModal('${t.id}')">✏️</button></div></div>`;
+  $('kbPendiente').innerHTML = list.filter(t => t.estado === 'Pendiente').map(card).join('') || '<div class="empty">—</div>';
+  $('kbEnCurso').innerHTML = list.filter(t => t.estado === 'En curso').map(card).join('') || '<div class="empty">—</div>';
+  $('kbBloqueado').innerHTML = list.filter(t => t.estado === 'Bloqueado').map(card).join('') || '<div class="empty">—</div>';
+}
+function renderHistory() {
+  const q = $('searchInput').value.toLowerCase();
+  const list = allTasks.filter(t => !isActive(t)).filter(t => !q || (t.iniciativa + ' ' + t.notas).toLowerCase().includes(q))
+    .sort((a, b) => (b.cerrado || '').localeCompare(a.cerrado || ''));
+  $('historyTableBody').innerHTML = list.length ? list.map(t => `<tr>
+      <td><div class="iniciativa-title">${esc(t.iniciativa)}</div><div class="iniciativa-sub">${esc(t.entregable || '')}</div></td>
+      <td>${esc(t.partner || '—')}${t.delegado ? '<br><span style="color:#4338ca;">' + esc(t.delegado) + '</span>' : ''}</td>
+      <td><span class="badge-estado ${t.estado === 'Completado' ? 'badge-done' : 'badge-desc'}">${esc(t.estado)}</span></td>
+      <td>${fmtDate(t.cerrado)}</td>
+      <td><div class="iniciativa-sub">${esc(t.notas || '')}</div></td>
+      <td><button class="icon-btn" onclick="changeStatus('${t.id}','En curso')">↩️</button></td>
+    </tr>`).join('') : '<tr><td colspan="6" class="empty">Aún no hay compromisos cerrados.</td></tr>';
+}
+
+/* ================= ACCIONES ================= */
+const byId = id => allTasks.find(t => t.id === id);
+
+async function changeStatus(id, estado) {
+  const t = byId(id); if (!t) return;
+  const prev = t.estado; t.estado = estado; renderAll();
+  try { await saveTask(t); if (!isActive(t)) toast(`Movido al Histórico (${estado})`); }
+  catch (e) { t.estado = prev; renderAll(); toast('No se pudo guardar: ' + e.message, 6000); }
+}
+async function deleteTask(id) {
+  const t = byId(id); if (!t) return;
+  if (!confirm(`¿Eliminar "${t.iniciativa}"? También se borra de Microsoft To Do.`)) return;
+  try { await graph(`/me/todo/lists/${listId}/tasks/${id}`, { method: 'DELETE' }); allTasks = allTasks.filter(x => x.id !== id); renderAll(); toast('Eliminado'); }
+  catch (e) { toast('No se pudo eliminar: ' + e.message, 6000); }
+}
+
+function openTaskModal(id) {
+  const t = id ? byId(id) : null;
+  $('taskModalTitle').textContent = t ? 'Editar Compromiso' : 'Nuevo Compromiso';
+  $('editId').value = t ? t.id : '';
+  const today = ymd(new Date());
+  $('fIniciativa').value = t ? t.iniciativa : ''; $('fEntregable').value = t ? t.entregable || '' : '';
+  $('fAmbito').value = t ? t.ambito || '' : 'UC'; $('fPartner').value = t ? t.partner || '' : '';
+  $('fDelegado').value = t ? t.delegado || '' : ''; $('fDelegadoEmail').value = t ? t.delegadoEmail || '' : '';
+  $('fEstado').value = t ? t.estado : 'Pendiente';
+  $('fCompromiso').value = t ? t.compromiso || '' : addDays(today, 2); $('fFinal').value = t ? t.final || '' : addDays(today, 7);
+  $('fNotas').value = t ? t.notas || '' : '';
+  openModal('taskModal');
+}
+async function saveTaskModal() {
+  const id = $('editId').value;
+  const t = id ? { ...byId(id) } : {};
+  Object.assign(t, {
+    iniciativa: $('fIniciativa').value.trim(), entregable: $('fEntregable').value.trim(), ambito: $('fAmbito').value.trim(),
+    partner: $('fPartner').value.trim(), delegado: normalizeAt($('fDelegado').value), delegadoEmail: $('fDelegadoEmail').value.trim(),
+    estado: $('fEstado').value, compromiso: $('fCompromiso').value, final: $('fFinal').value, notas: $('fNotas').value.trim()
+  });
+  if (!t.iniciativa) { toast('Escribe el compromiso'); return; }
+  $('saveTaskBtn').disabled = true;
+  try {
+    await saveTask(t);
+    if (id) allTasks = allTasks.map(x => x.id === id ? t : x); else allTasks.push(t);
+    closeModal('taskModal'); renderAll(); toast('Guardado en Microsoft To Do ✓');
+  } catch (e) { toast('No se pudo guardar: ' + e.message, 6000); }
+  $('saveTaskBtn').disabled = false;
+}
+const normalizeAt = s => { s = String(s || '').trim(); return s && !s.startsWith('@') ? '@' + s : s; };
+
+/* --- Delegar (correo + control 48h) y correo manual --- */
+function openDelegate(id) { openEmail(id, 'delegate'); }
+function openEmail(id, mode = 'manual') {
+  const t = byId(id); if (!t) return;
+  $('eTaskId').value = id; $('eMode').value = mode;
+  let name = t.delegado ? t.delegado.replace(/^@/, '') : '';
+  if (mode === 'delegate' && !name) { name = (prompt('¿A quién delegas? (ej: @Ana Pérez)') || '').replace(/^@/, '').trim(); if (!name) return; }
+  $('emailModalTitle').textContent = mode === 'delegate' ? '@ Delegar compromiso' : '✉️ Correo de seguimiento';
+  $('eInfo').innerHTML = mode === 'delegate'
+    ? 'Se envía desde tu Outlook UC y se crea una reunión de control de <strong>15 min en 48 h hábiles (10:00)</strong> con la persona invitada.'
+    : 'Solo envía el correo. No crea reuniones.';
+  $('eTo').value = t.delegadoEmail || '';
+  $('eTo').dataset.name = name;
+  $('eSubject').value = mode === 'delegate' ? `[DELEGACIÓN] ${t.iniciativa} — Compromiso ${fmtDate(t.compromiso)}` : `Seguimiento: ${t.iniciativa}`;
+  $('eBody').value = mode === 'delegate'
+    ? `Hola ${name || ''},\n\nTe pido por favor tomar el liderazgo y seguimiento de este frente para asegurar su cierre dentro de plazo:\n\n` +
+      `• Compromiso: ${t.iniciativa}\n• Entregable esperado: ${t.entregable || '—'}\n• Contraparte: ${t.partner || '—'}\n` +
+      `• Fecha compromiso: ${fmtDate(t.compromiso)} (cierre final: ${fmtDate(t.final)})\n• Contexto: ${t.notas || 'Sin bloqueos registrados'}\n\n` +
+      `Dejé agendado un punto de control de 15 minutos en 48 horas para revisar avances. Cuando esté listo, respóndeme este correo y lo cierro en mi tablero.\n\nMuchas gracias,\nFernando de Cortillas`
+    : `Hola ${name || ''},\n\nTe escribo para revisar el avance de "${t.iniciativa}" (compromiso ${fmtDate(t.compromiso)}).\n\n¿Me cuentas cómo va?\n\nGracias,\nFernando`;
+  openModal('emailModal');
+}
+async function sendEmailModal() {
+  const t = byId($('eTaskId').value), mode = $('eMode').value, to = $('eTo').value.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) { toast('Ingresa un correo válido'); return; }
+  $('sendBtn').disabled = true;
+  try {
+    await graph('/me/sendMail', { method: 'POST', body: { message: { subject: $('eSubject').value, body: { contentType: 'Text', content: $('eBody').value },
+      toRecipients: [{ emailAddress: { address: to } }] }, saveToSentItems: true } });
+    let extra = '';
+    if (mode === 'delegate') {
+      const day = addBusinessDays(ymd(new Date()), 2);
+      await graph('/me/events', { method: 'POST', body: {
+        subject: `[Control 48h] ${t.iniciativa} (@${$('eTo').dataset.name})`,
+        body: { contentType: 'Text', content: `Seguimiento de delegación\n• Entregable: ${t.entregable || '—'}\n• Compromiso: ${fmtDate(t.compromiso)}\n• Notas: ${t.notas || ''}` },
+        start: { dateTime: day + 'T10:00:00', timeZone: TZ }, end: { dateTime: day + 'T10:15:00', timeZone: TZ },
+        attendees: [{ emailAddress: { address: to, name: $('eTo').dataset.name }, type: 'required' }], isOnlineMeeting: true, onlineMeetingProvider: 'teamsForBusiness'
+      } });
+      t.delegado = '@' + $('eTo').dataset.name; t.delegadoEmail = to;
+      if (t.estado === 'Pendiente') t.estado = 'En curso';
+      t.notas = `${t.notas ? t.notas + '\n' : ''}Delegado a ${t.delegado} el ${fmtDate(ymd(new Date()))}. Control: ${fmtDate(day)} 10:00.`;
+      await saveTask(t);
+      extra = ` y control agendado el ${fmtDate(day)} 10:00`;
+      await loadAgenda();
+    }
+    closeModal('emailModal'); renderAll(); toast(`Correo enviado a ${to}${extra} ✓`, 5000);
+  } catch (e) { toast('No se pudo enviar: ' + e.message, 7000); }
+  $('sendBtn').disabled = false;
+}
+
+/* --- Bloquear tiempo en Outlook --- */
+function openBlock(id) {
+  const t = byId(id); if (!t) return;
+  $('bTaskId').value = id; $('bTitle').value = `🧠 Foco: ${t.iniciativa}`;
+  const today = ymd(new Date());
+  $('bDate').value = t.compromiso && t.compromiso >= today ? t.compromiso : today;
+  openModal('blockModal');
+}
+async function saveBlock() {
+  const d = $('bDate').value, h = $('bTime').value, dur = parseInt($('bDur').value, 10);
+  if (!d || !h) { toast('Elige día y hora'); return; }
+  const [hh, mm] = h.split(':').map(Number); const endMin = hh * 60 + mm + dur;
+  const end = `${d}T${String(Math.floor(endMin / 60)).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}:00`;
+  $('blockBtn').disabled = true;
+  try {
+    await graph('/me/events', { method: 'POST', body: { subject: $('bTitle').value, showAs: 'busy',
+      start: { dateTime: `${d}T${h}:00`, timeZone: TZ }, end: { dateTime: end, timeZone: TZ } } });
+    closeModal('blockModal'); await loadAgenda(); renderAll(); toast(`Bloque creado el ${fmtDate(d)} a las ${h} ✓`);
+  } catch (e) { toast('No se pudo crear: ' + e.message, 6000); }
+  $('blockBtn').disabled = false;
+}
+
+/* --- CSV --- */
+function exportCSV() {
+  const cols = ['iniciativa', 'ambito', 'entregable', 'partner', 'delegado', 'delegadoEmail', 'estado', 'compromiso', 'final', 'notas'];
+  const rows = [cols.join(';')].concat(allTasks.map(t => cols.map(c => '"' + String(t[c] || '').replace(/"/g, '""').replace(/\n/g, ' ') + '"').join(';')));
+  const blob = new Blob(['\ufeff' + rows.join('\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `compromisos-uc-${ymd(new Date())}.csv`; a.click();
+}
+
+// Refresco automático cada 10 minutos mientras la pestaña esté abierta
+setInterval(() => { if (account && listId) syncAll(true); }, 10 * 60 * 1000);
+initAuth();
+</script>
+</body>
+</html>
